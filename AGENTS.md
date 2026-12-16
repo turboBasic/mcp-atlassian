@@ -81,6 +81,31 @@ uv run pytest --cov=src/mcp_atlassian --cov-report=term-missing  # coverage
 
 ---
 
+## Maintainer's deployment (Cloud, session cookie)
+
+The maintainer runs this server against **Atlassian Cloud only**, authenticating with a
+short-lived session cookie. API tokens are not an option in their setup — do not suggest
+`JIRA_API_TOKEN` / `CONFLUENCE_API_TOKEN`. No code change is needed: external auth
+passthrough sends no `Authorization` header, and the cookie rides in custom headers.
+
+```bash
+ATLASSIAN_EXTERNAL_AUTH_ENABLE=true
+JIRA_URL=https://<site>.atlassian.net
+CONFLUENCE_URL=https://<site>.atlassian.net/wiki   # /wiki suffix is required
+JIRA_CUSTOM_HEADERS=Cookie=tenant.session.token=<token>
+CONFLUENCE_CUSTOM_HEADERS=Cookie=tenant.session.token=<token>
+```
+
+- The external-auth check precedes `is_cloud` in `jira/config.py`, so a Cloud URL with no
+  credentials resolves to `auth_type == "external"` rather than raising.
+- Headers are read once at startup: restart the server when the token expires.
+- Custom headers split on `,` and then on the first `=`; a cookie value must not contain a comma.
+- Cloud applies XSRF checks to cookie-authenticated writes. On a 403 "XSRF check failed",
+  append `,X-Atlassian-Token=no-check` to the custom headers.
+- Never commit the token; client configs holding it stay out of dotfile repos.
+
+---
+
 ## Quick reference
 
 ```bash
